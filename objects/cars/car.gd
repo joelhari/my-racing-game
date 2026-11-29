@@ -39,6 +39,7 @@ signal current_car_wheel_lateral
 
 # -1 = reverse, 0 = neutral, 1+ forward
 var gear: int = 1
+var stay_still: bool = false
 
 
 func get_point_velocity(point: Vector3) -> Vector3:
@@ -68,6 +69,12 @@ func _input(event: InputEvent) -> void:
         auto_gear_box = !auto_gear_box
 
 
+func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+    if stay_still:
+        var forward := -state.transform.basis.z
+        state.linear_velocity -= forward * state.linear_velocity.dot(forward)
+
+
 func _physics_process(delta: float) -> void:
     var velocity: float = -global_basis.z.dot(linear_velocity)
     
@@ -77,6 +84,9 @@ func _physics_process(delta: float) -> void:
     _do_steering(velocity, delta)
     var accelerate_strength: float = _do_acceleration()
     var break_strength: float = _do_breaking(velocity)
+    if stay_still:
+        accelerate_strength = 0.0
+    
     _do_drag(velocity)
     #_do_friction(velocity)
     
@@ -143,13 +153,11 @@ func _do_acceleration() -> float:
 
 
 func _do_breaking(velocity: float) -> float:
-    # TODO: impl. that holding the breaks while not moving actually does not
-    #       move the car
     var break_input: float = Input.get_action_strength("break")
-    var break_strength: float = 0.0
-    if break_input > 0.0 and not is_zero_approx(velocity):
-        break_strength = sign(velocity) * break_input * breaking
-    return break_strength
+    stay_still = break_input > 0.0 and abs(velocity) <= 0.5
+    if not stay_still and break_input > 0.0:
+        return sign(velocity) * break_input * breaking
+    return 0.0
 
 
 func _do_drag(_velocity: float) -> void:
