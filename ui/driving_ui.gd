@@ -17,7 +17,7 @@ extends Control
 @onready var value_last_lap: Label = $GridContainer3/ValueLastLap
 @onready var value_best_lap: Label = $GridContainer3/ValueBestLap
 
-var current_lap_start_time: float = 0.0
+var current_lap_start_time: float = -1.0
 
 const best_lap_color: Color = Color("#771db7")
 
@@ -35,8 +35,9 @@ var gear_text_map: Dictionary[int, String] = {
 
 func _process(_delta: float) -> void:
     value_fps.text = "%0.0f" % Engine.get_frames_per_second()
-    value_current_lap.text = _format_time(
-        Time.get_unix_time_from_system() - current_lap_start_time)
+    if current_lap_start_time > 0.0:
+        value_current_lap.text = _format_time(
+            Time.get_unix_time_from_system() - current_lap_start_time)
 
 
 func _on_car_current_car_speed(velocity: float) -> void:
