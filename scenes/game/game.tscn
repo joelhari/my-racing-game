@@ -19,6 +19,9 @@ size = Vector2(1000, 1000)
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cwtv4"]
 albedo_color = Color(0.1550549, 0.37561724, 0.21049893, 1)
 
+[sub_resource type="BoxShape3D" id="BoxShape3D_6kggx"]
+size = Vector3(1000, 1, 1000)
+
 [node name="Game" type="Node3D" unique_id=1279629421]
 script = ExtResource("1_bdhmt")
 
@@ -32,9 +35,17 @@ light_indirect_energy = 0.5
 light_specular = 0.5
 shadow_enabled = true
 
-[node name="Floor" type="MeshInstance3D" parent="." unique_id=1251230037]
+[node name="Floor" type="StaticBody3D" parent="." unique_id=275629651]
+collision_layer = 8
+collision_mask = 0
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Floor" unique_id=1251230037]
 mesh = SubResource("PlaneMesh_6kggx")
 surface_material_override/0 = SubResource("StandardMaterial3D_cwtv4")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Floor" unique_id=1966603720]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+shape = SubResource("BoxShape3D_6kggx")
 
 [node name="Track" type="Node3D" parent="." unique_id=126272196]
 
