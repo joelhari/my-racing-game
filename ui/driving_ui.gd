@@ -13,6 +13,11 @@ extends Control
 @onready var value_wheel_lateral_rl: Label = $GridContainer2/ValueWheelLateralRL
 @onready var value_wheel_lateral_rr: Label = $GridContainer2/ValueWheelLateralRR
 
+@onready var value_spring_force_fl: Label = $GridContainer2/ValueSpringForceFL
+@onready var value_spring_force_fr: Label = $GridContainer2/ValueSpringForceFR
+@onready var value_spring_force_rl: Label = $GridContainer2/ValueSpringForceRL
+@onready var value_spring_force_rr: Label = $GridContainer2/ValueSpringForceRR
+
 @onready var value_current_lap: Label = $GridContainer3/ValueCurrentLap
 @onready var value_last_lap: Label = $GridContainer3/ValueLastLap
 @onready var value_best_lap: Label = $GridContainer3/ValueBestLap
@@ -64,13 +69,29 @@ func _on_car_rpm(rpm: float) -> void:
     value_rpm.text = "%0.0f" % rpm
 
 
-func _on_car_wheel_lateral(l1: float, l2: float, l3: float, l4: float) -> void:
+func _on_car_wheel_lateral(
+    l1: float, l2: float, l3: float, l4: float,
+    o1: bool, o2: bool, o3: bool, o4: bool
+) -> void:
     if not is_node_ready():
         return
     value_wheel_lateral_fl.text = "%+06.2f" % l1
+    value_wheel_lateral_fl.add_theme_color_override("font_color", Color.RED if o1 else Color.WHITE)
     value_wheel_lateral_fr.text = "%+06.2f" % l2
+    value_wheel_lateral_fr.add_theme_color_override("font_color", Color.RED if o2 else Color.WHITE)
     value_wheel_lateral_rl.text = "%+06.2f" % l3
+    value_wheel_lateral_rl.add_theme_color_override("font_color", Color.RED if o3 else Color.WHITE)
     value_wheel_lateral_rr.text = "%+06.2f" % l4
+    value_wheel_lateral_rr.add_theme_color_override("font_color", Color.RED if o4 else Color.WHITE)
+
+
+func _on_spring_forces(f1: float, f2: float, f3: float, f4: float) -> void:
+    if not is_node_ready():
+        return
+    value_spring_force_fl.text = "%+06.2f" % f1
+    value_spring_force_fr.text = "%+06.2f" % f2
+    value_spring_force_rl.text = "%+06.2f" % f3
+    value_spring_force_rr.text = "%+06.2f" % f4
 
 
 func _on_lap_completed(

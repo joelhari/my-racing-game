@@ -30,6 +30,8 @@ func connect_signals(ui_scene_: Control) -> void:
         car.current_car_rpm.connect(ui_scene._on_car_rpm)
     if ui_scene.has_method("_on_car_wheel_lateral"):
         car.current_car_wheel_lateral.connect(ui_scene._on_car_wheel_lateral)
+    if ui_scene.has_method("_on_spring_forces"):
+        car.current_spring_forces.connect(ui_scene._on_spring_forces)
 
 
 func _ready() -> void:

@@ -35,11 +35,14 @@ signal current_car_gear
 signal current_car_wheel_angle
 signal current_car_rpm
 signal current_car_wheel_lateral
+signal current_spring_forces
 
 
 # -1 = reverse, 0 = neutral, 1+ forward
 var gear: int = 1
 var stay_still: bool = false
+
+const CENTER_OF_MASS: Vector3 = Vector3(0.0, 0.16, 0.0)
 
 
 func get_point_velocity(point: Vector3) -> Vector3:
@@ -58,6 +61,9 @@ func _ready() -> void:
     steering_wheels = wheels.filter(_is_wheel_steering)
     accelerating_wheels = wheels.filter(_is_wheel_accelerating)
     current_car_gear.emit(gear)
+    center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+    print("mass: ", mass)
+    print("center of mass: ", center_of_mass)
 
 
 func _input(event: InputEvent) -> void:
@@ -92,27 +98,35 @@ func _physics_process(delta: float) -> void:
     
     # TODO: Implement drag and friction
 
-    var grounded: bool = false
+    #var grounded: bool = false
 
     for wheel in wheels:
         wheel.force_raycast_update()
         wheel.apply_wheel_physics_to_car(
             self, accelerate_strength, break_strength, delta)
         
-        if wheel.is_colliding():
-            grounded = true
+        #if wheel.is_colliding():
+            #grounded = true
         
     current_car_wheel_lateral.emit(
         wheels.get(0).wheel_lateral, wheels.get(1).wheel_lateral,
-        wheels.get(2).wheel_lateral, wheels.get(3).wheel_lateral)
+        wheels.get(2).wheel_lateral, wheels.get(3).wheel_lateral,
+        wheels.get(0).wheel_lateral_over, wheels.get(1).wheel_lateral_over,
+        wheels.get(2).wheel_lateral_over, wheels.get(3).wheel_lateral_over)
+    current_spring_forces.emit(
+        wheels.get(0).suspension_force, wheels.get(1).suspension_force,
+        wheels.get(2).suspension_force, wheels.get(3).suspension_force)
+    
+    #var m_mass: float = (wheels.get(0).suspension_force + wheels.get(1).suspension_force +
+        #wheels.get(2).suspension_force + wheels.get(3).suspension_force) / 9.8
+    #print(m_mass)
+    
     
     # Move the center of mass down to make the automatically car flip upright
-    if grounded:
-        center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_AUTO
-        center_of_mass = Vector3.ZERO
-    else:
-        center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-        center_of_mass = Vector3.DOWN * 0.2
+    #if grounded:
+        #center_of_mass = CENTER_OF_MASS
+    #else:
+        #center_of_mass = CENTER_OF_MASS + Vector3.DOWN * 0.2
 
 
 func _do_acceleration() -> float:
@@ -186,8 +200,9 @@ func _do_steering(velocity: float, delta: float) -> void:
         for wheel in steering_wheels:
             wheel.rotation.y = wheel_rotation
     else:
-        var max_wheel_turn_angle = steering_input * deg_to_rad(
+        var max_wheel_turn_angle: float = steering_input * deg_to_rad(
             wheel_turn_angle_curve.sample_baked(abs(velocity)))
+        #var max_wheel_turn_angle: float = steering_input * deg_to_rad(25)
         var wheel_rotation = move_toward(
             steering_wheels.get(0).rotation.y, max_wheel_turn_angle,
             wheel_turn_speed * delta)

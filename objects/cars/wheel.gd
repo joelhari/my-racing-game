@@ -20,6 +20,10 @@ extends RayCast3D
 
 var rpm: float = 0.0
 var wheel_lateral: float = 0.0
+var wheel_lateral_over: bool = false
+var suspension_force: float = 0.0
+
+const GRAVITY: float = 9.8
 
 
 func _ready() -> void:
@@ -54,6 +58,8 @@ func apply_wheel_physics_to_car(
     var wheel_lateral_velocity: float = contact_lateral.dot(wheel_velocity)
     
     var force_vector: Vector3 = Vector3.ZERO
+    var force_position: Vector3 = contact - car.global_position
+    var force_global_position: Vector3 = car.global_position + force_position
     
     # --------- Suspension --------------------------------------------------- #
     var spring_up_direction: Vector3 = global_basis.y
@@ -70,10 +76,15 @@ func apply_wheel_physics_to_car(
 
     # TODO: When back wheels are larger, e.g. the car is slightly tilted,
     #       applying the force in the spring up direction causes the car to move.
-    var normal_force: Vector3 = (spring_force - spring_damping_force) * spring_up_direction
+    suspension_force = (spring_force - spring_damping_force)
+    var wheel_load: float = (max(suspension_force, 0.0) / GRAVITY)
+    var normal_force: Vector3 = suspension_force * spring_up_direction
     force_vector += normal_force
+    DebugDraw.draw_vector(0.001 * normal_force, force_global_position)
     #force_vector += (spring_force - spring_damping_force) * contact_normal
     # ------------------------------------------------------------------------ #
+    
+    var rel_wheel_load: float = (wheel_load / (car.mass/4.0))
     
     # --------- Acceleration ------------------------------------------------- #
     # TODO: With -wheel.global_basis.z, if the car is tilted upwards, the
@@ -84,27 +95,38 @@ func apply_wheel_physics_to_car(
     mesh.rotate_x(-wheel_forward_velocity * delta / wheel_radius)
 
     if is_accelerating and not is_zero_approx(accelerate_strength):
-        force_vector += contact_forward * accelerate_strength
+        var forward_force: Vector3 = contact_forward * accelerate_strength * rel_wheel_load
+        force_vector += forward_force
+        DebugDraw.draw_vector(0.001 * forward_force, force_global_position)
     # ------------------------------------------------------------------------ #
     
     # --------- Breaking ----------------------------------------------------- #
     if is_breaking and not is_zero_approx(break_strength):
-        force_vector -= contact_forward * break_strength
+        var forward_force: Vector3 = -contact_forward * break_strength * rel_wheel_load
+        force_vector += forward_force
+        DebugDraw.draw_vector(0.001 * forward_force, force_global_position)
     # ------------------------------------------------------------------------ #
     
     # --------- Lateral forces ----------------------------------------------- #
     var desired_velocity_change = -wheel_lateral_velocity * slip_factor
     var desired_acceleration = desired_velocity_change / delta
     
-    wheel_lateral = desired_acceleration * ((car.mass)/4.0)
-    var required_lateral_force = contact_lateral * desired_acceleration * ((car.mass)/4.0)
+    #wheel_lateral = desired_acceleration * ((car.mass)/4.0)
+    #var required_lateral_force = contact_lateral * desired_acceleration * ((car.mass)/4.0)
+    wheel_lateral = desired_acceleration * wheel_load
+    wheel_lateral_over = false
+    if abs(wheel_lateral) >= 5_000.0 * rel_wheel_load:
+        wheel_lateral = sign(wheel_lateral) * 5_000.0 * rel_wheel_load
+        wheel_lateral_over = true
+    var required_lateral_force = contact_lateral * wheel_lateral
     var lateral_force = required_lateral_force
     
     force_vector += lateral_force
+    DebugDraw.draw_vector(0.001 * lateral_force, force_global_position)
     # ------------------------------------------------------------------------ #
 
     # TODO: Decide wheater to apply the suspension force at the center of
     #       the wheel or on the road contact point.
     #contact = mesh.global_position
-    var force_position: Vector3 = contact - car.global_position
+    #var force_position: Vector3 = contact - car.global_position
     car.apply_force(force_vector, force_position)

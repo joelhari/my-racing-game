@@ -89,6 +89,18 @@ layout_mode = 2
 [node name="ValueWheelLateralRR" type="Label" parent="GridContainer2" unique_id=2105058772]
 layout_mode = 2
 
+[node name="ValueSpringForceFL" type="Label" parent="GridContainer2" unique_id=1580998169]
+layout_mode = 2
+
+[node name="ValueSpringForceFR" type="Label" parent="GridContainer2" unique_id=115265454]
+layout_mode = 2
+
+[node name="ValueSpringForceRL" type="Label" parent="GridContainer2" unique_id=278234006]
+layout_mode = 2
+
+[node name="ValueSpringForceRR" type="Label" parent="GridContainer2" unique_id=2076101152]
+layout_mode = 2
+
 [node name="GridContainer3" type="GridContainer" parent="." unique_id=867881173]
 layout_mode = 1
 anchors_preset = 1
