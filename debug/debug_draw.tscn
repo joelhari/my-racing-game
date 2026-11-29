@@ -1,0 +1,18 @@
+[gd_scene format=3 uid="uid://cdvjdftta13pd"]
+
+[ext_resource type="Script" uid="uid://nyhvf3jp8ym8" path="res://debug/debug_draw.gd" id="1_yerdm"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ob2en"]
+no_depth_test = true
+vertex_color_use_as_albedo = true
+
+[sub_resource type="ImmediateMesh" id="ImmediateMesh_6kggx"]
+
+[node name="DebugDraw" type="Node" unique_id=1948963039]
+process_physics_priority = -10
+script = ExtResource("1_yerdm")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=963128467]
+layers = 2
+material_override = SubResource("StandardMaterial3D_ob2en")
+mesh = SubResource("ImmediateMesh_6kggx")
