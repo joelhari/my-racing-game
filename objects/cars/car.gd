@@ -1,5 +1,7 @@
 class_name Car
 extends RigidBody3D
+## Car
+##
 
 
 @export var wheels: Array[Wheel]
@@ -18,14 +20,25 @@ var accelerating_wheels: Array[Wheel]
 @export var final_drive_ratio: float = 4.0
 
 @export_group("Drive Train")
-@export var breaking: float = 3500.0
+@export var braking: float = 3500.0
+
+@export_group("Steering")
+@export var min_wheel_turn_angle: float =  8.0
+@export var max_wheel_turn_angle: float = 30.0
 @export var wheel_turn_speed: float = 1.0
+## Car speed at which the wheel turn angle reaches its minimum.
+## For car speed up to this value, the wheel turn angle is determind by linearly
+## interpolating from the maximum turn angle at 0 speed to the minimum turn
+## angle at the set turn speed ref.
+@export var wheel_turn_speed_ref: float = 160.0
 @export var wheel_turn_angle_curve: Curve
 
 @export_group("Chassis")
 @export var drag_coefficient: float = 0.3
+@export var downforce_coefficient: float = 0.2
 @export var air_density: float = 1.293
-@export var cross_section_area: float = 0.825
+@export var frontal_area: float = 0.825
+@export var downforce_area: float = 0.4
 #@export var friction_coefficient: float = 0.05
 
 @onready var engine_sound: AudioStreamPlayer3D = $EngineSound
@@ -42,11 +55,22 @@ signal current_spring_forces
 var gear: int = 1
 var stay_still: bool = false
 
+var accelerate_input: float
+var steer_input: float
+var brake_input: float
+
+var current_wheel_turn_angle: float = 0.0
+
 const CENTER_OF_MASS: Vector3 = Vector3(0.0, 0.16, 0.0)
 
 
-func get_point_velocity(point: Vector3) -> Vector3:
-    return linear_velocity + angular_velocity.cross(point - global_position)
+func get_point_velocity(world_point: Vector3) -> Vector3:
+    # WARNING: The center of mass property is not set with center of mass mode
+    #          set to CENTER_OF_MASS_MODE_AUTO. Thus center of mass mode must be
+    #          set to CUSTOM for this method to work correctly.
+    var world_center_of_mass: Vector3 = to_global(center_of_mass)
+    var offset: Vector3 = world_point - world_center_of_mass
+    return linear_velocity + angular_velocity.cross(offset)
 
 
 func _is_wheel_steering(wheel: Wheel) -> bool:
@@ -87,23 +111,23 @@ func _physics_process(delta: float) -> void:
     var speed_kmh: float = velocity * 3.6 / model_scale
     current_car_speed.emit(speed_kmh)
     
-    _do_steering(velocity, delta)
+    _read_inputs()
+    
+    _do_steering(delta, speed_kmh)
+    
     var accelerate_strength: float = _do_acceleration()
-    var break_strength: float = _do_breaking(velocity)
+    var brake_strength: float = _do_braking(velocity)
     if stay_still:
         accelerate_strength = 0.0
-    
-    _do_drag(velocity)
-    #_do_friction(velocity)
-    
-    # TODO: Implement drag and friction
+
+    _do_aerodynamics()
 
     #var grounded: bool = false
 
     for wheel in wheels:
         wheel.force_raycast_update()
         wheel.apply_wheel_physics_to_car(
-            self, accelerate_strength, break_strength, delta)
+            self, accelerate_strength, brake_strength, delta)
         
         #if wheel.is_colliding():
             #grounded = true
@@ -116,6 +140,7 @@ func _physics_process(delta: float) -> void:
     current_spring_forces.emit(
         wheels.get(0).suspension_force, wheels.get(1).suspension_force,
         wheels.get(2).suspension_force, wheels.get(3).suspension_force)
+
     
     #var m_mass: float = (wheels.get(0).suspension_force + wheels.get(1).suspension_force +
         #wheels.get(2).suspension_force + wheels.get(3).suspension_force) / 9.8
@@ -128,9 +153,13 @@ func _physics_process(delta: float) -> void:
     #else:
         #center_of_mass = CENTER_OF_MASS + Vector3.DOWN * 0.2
 
+func _read_inputs() -> void:
+    accelerate_input = Input.get_action_strength("accelerate")
+    steer_input = Input.get_axis("right", "left")
+    brake_input = Input.get_action_strength("brake")
+
 
 func _do_acceleration() -> float:
-    var accelerate_input: float = Input.get_action_strength("accelerate")
     var accelerate_strength: float = 0.0
     
     # Calculate engine RPM based on average accelerating wheels RPM
@@ -166,49 +195,55 @@ func _do_acceleration() -> float:
     return accelerate_strength
 
 
-func _do_breaking(velocity: float) -> float:
-    var break_input: float = Input.get_action_strength("break")
-    stay_still = break_input > 0.0 and abs(velocity) <= 0.5
-    if not stay_still and break_input > 0.0:
-        return sign(velocity) * break_input * breaking
+func _do_braking(velocity: float) -> float:
+    stay_still = brake_input > 0.0 and abs(velocity) <= 0.5
+    if not stay_still and brake_input > 0.0:
+        return sign(velocity) * brake_input * braking
     return 0.0
 
 
-func _do_drag(_velocity: float) -> void:
+func _do_aerodynamics() -> void:
+    var velocity_squared: float = linear_velocity.length_squared()
+
+    if velocity_squared < 0.0001:
+        return
+        
+    var dynamic_preassure: float = 0.5 * air_density * velocity_squared
+    
+    # Apply drag according to the drag equation
     var drag_force: float = (
-        drag_coefficient * cross_section_area * air_density *
-        linear_velocity.length_squared() / -2.0)
-    apply_central_force(linear_velocity.normalized() * drag_force)
+        dynamic_preassure * drag_coefficient * frontal_area)
+    apply_central_force(-linear_velocity.normalized() * drag_force)
+    
+    # Apply downforce according to downforce equation
+    var downforce_force: float = (
+        dynamic_preassure * downforce_coefficient * downforce_area)
+    apply_central_force(-global_basis.y.normalized() * downforce_force)
 
 
-# TODO: Most friction comes from the wheels where things like road surface,
-#       tire compound, tire presure, temperature, .. play a role in how much
-#       friction is applied.
-#func _do_friction(velocity: float) -> void:
-    #var friction_force: float = velocity * friction_coefficient
-    #apply_central_force(global_basis.z * friction_force)
-
-
-func _do_steering(velocity: float, delta: float) -> void:
+func _do_steering(delta: float, speed_kmh: float) -> void:
     assert(steering_wheels.size() > 0)
+    
+    var target_turn_angle: float = 0.0
+    
+    if not is_zero_approx(steer_input):
+        var speed_factor: float = clampf(
+            speed_kmh / wheel_turn_speed_ref,
+            0.0, 1.0)
+        var available_angle: float = lerpf(
+            max_wheel_turn_angle,
+            min_wheel_turn_angle,
+            speed_factor)
+        target_turn_angle = steer_input * deg_to_rad(available_angle)
+        
+    current_wheel_turn_angle = move_toward(
+        current_wheel_turn_angle,
+        target_turn_angle,
+        wheel_turn_speed * delta)
+            
+    for wheel in steering_wheels:
+        wheel.rotation.y = current_wheel_turn_angle
 
-    var steering_input: float = Input.get_axis("right", "left")
-    
-    if is_zero_approx(steering_input):
-        var wheel_rotation = move_toward(
-            steering_wheels.get(0).rotation.y, 0.0, wheel_turn_speed * delta)
-        for wheel in steering_wheels:
-            wheel.rotation.y = wheel_rotation
-    else:
-        var max_wheel_turn_angle: float = steering_input * deg_to_rad(
-            wheel_turn_angle_curve.sample_baked(abs(velocity)))
-        #var max_wheel_turn_angle: float = steering_input * deg_to_rad(25)
-        var wheel_rotation = move_toward(
-            steering_wheels.get(0).rotation.y, max_wheel_turn_angle,
-            wheel_turn_speed * delta)
-        for wheel in steering_wheels:
-            wheel.rotation.y = wheel_rotation
-    
     current_car_wheel_angle.emit(steering_wheels.get(0).rotation_degrees.y)
 
 

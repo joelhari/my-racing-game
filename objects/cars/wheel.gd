@@ -5,7 +5,7 @@ extends RayCast3D
 @export var wheel_radius: float = 0.275
 @export var is_steering: bool = false
 @export var is_accelerating: bool = false
-@export var is_breaking: bool = true
+@export var is_braking: bool = true
 
 @export_group("Suspension")
 @export var spring_strength: float = 150000.0
@@ -23,6 +23,10 @@ var wheel_lateral: float = 0.0
 var wheel_lateral_over: bool = false
 var suspension_force: float = 0.0
 
+var previous_spring_length: float = 0.0
+var was_grounded: bool = false
+
+# TODO: use acctual gravity instead of a constant value
 const GRAVITY: float = 9.8
 
 
@@ -33,10 +37,11 @@ func _ready() -> void:
 func apply_wheel_physics_to_car(
     car: Car,
     accelerate_strength: float,
-    break_strength: float,
+    brake_strength: float,
     delta: float
 ) -> void:
     if not is_colliding():
+        was_grounded = false
         return
 
     # update the raycast target position
@@ -48,14 +53,25 @@ func apply_wheel_physics_to_car(
     #var contact: Vector3 = mesh.global_position
     var contact: Vector3 = get_collision_point()
     var contact_normal: Vector3 = get_collision_normal()
+    assert(contact_normal.is_normalized())
     
     #var contact_up: Vector3 = contact_normal
-    var contact_forward: Vector3 = (-global_basis.z).slide(contact_normal)
-    var contact_lateral: Vector3 = global_basis.x.slide(contact_normal)
+    var contact_forward: Vector3 = (
+        (-global_basis.z).slide(contact_normal).normalized())
+    var contact_lateral: Vector3 = (
+        contact_forward.cross(contact_normal).normalized())
+    # NOTE: Using the following calculations to get the contact_lateral vector
+    #       can result in the contact_forward and contact_lateral vectors to not
+    #       be perpendicular to each other.
+    #var contact_lateral: Vector3 = (
+    #    global_basis.x.slide(contact_normal).normalized())
     
+    # WARNING: wheel_velocity is the wheels velocity in world space. If the car
+    #          was on a moving platform, the velocity relative to the collision
+    #          object would need to be calculated here. 
     var wheel_velocity: Vector3 = car.get_point_velocity(contact)
-    var wheel_forward_velocity: float = contact_forward.dot(wheel_velocity)
-    var wheel_lateral_velocity: float = contact_lateral.dot(wheel_velocity)
+    var wheel_forward_velocity: float = wheel_velocity.dot(contact_forward)
+    var wheel_lateral_velocity: float = wheel_velocity.dot(contact_lateral)
     
     var force_vector: Vector3 = Vector3.ZERO
     var force_position: Vector3 = contact - car.global_position
@@ -63,28 +79,69 @@ func apply_wheel_physics_to_car(
     
     # --------- Suspension --------------------------------------------------- #
     var spring_up_direction: Vector3 = global_basis.y
-    var spring_length: float = global_position.distance_to(contact) - wheel_radius
+    assert(spring_up_direction.is_normalized())
+    
+    # NOTE: Calculating ray distance using the dot product (skalares Produkt) is
+    #       more efficient than using the `distance_to` method, since the
+    #       `distance_to` method includes calculating a square root.
+    #       However, the dot product only works if `spring_up_direction` is
+    #       normalized and parallel to `(global_position - contact)`.
+    #var ray_distance: float = global_position.distance_to(contact)
+    var ray_distance: float = (global_position - contact).dot(spring_up_direction)
+    var spring_length: float = ray_distance - wheel_radius
+    
+    # TODO: limit spring length
+    #var spring_length = clampf(
+    #    ray_distance - wheel_radius,
+    #    wheel_radius, 
+    #    suspension_rest_length - suspension_travel
+    #    )
+    
     var offset: float = rest_dist - spring_length
-
-    # update mesh position
-    mesh.position.y = -spring_length
-
     var spring_force: float = spring_strength * offset
-
-    var relative_velocity: float = spring_up_direction.dot(wheel_velocity)
-    var spring_damping_force: float = spring_damping * relative_velocity
+    
+    var spring_velocity: float = 0.0
+    if was_grounded:
+        spring_velocity = (spring_length - previous_spring_length) / delta
+    # TODO: evaluate: could use different damping values for bump and rebound
+    var spring_damping_force: float = spring_damping * spring_velocity
 
     # TODO: When back wheels are larger, e.g. the car is slightly tilted,
     #       applying the force in the spring up direction causes the car to move.
     suspension_force = (spring_force - spring_damping_force)
-    var wheel_load: float = (max(suspension_force, 0.0) / GRAVITY)
-    var normal_force: Vector3 = suspension_force * spring_up_direction
-    force_vector += normal_force
-    DebugDraw.draw_vector(0.001 * normal_force, force_global_position)
-    #force_vector += (spring_force - spring_damping_force) * contact_normal
-    # ------------------------------------------------------------------------ #
+    # TODO: Clamp suspension_force between 0 and a max suspension force value to avoid pulling the
+    #       car towards the ground and from excesively large forces destabilizing the physics.
+    #       The lower limit makes updating the raycast target position (implemented above) obsolete.
+    #suspension_force = clampf(
+    #    spring_force - spring_damping_force,
+    #    0, MAX_SPRING_FORCE)
     
+    # Reject contacts that cannot reasonably support the wheel.
+    var alignment: float = spring_up_direction.dot(contact_normal)
+
+    # TODO: play around with this value
+    if alignment < 0.1:
+        suspension_force = 0.0
+    
+    # wheel_load is the component of the mass acting on this wheel  that is
+    # parallel to the contact normal vector (F=m*a => m=a/F).
+    var wheel_load: float = (
+        max(suspension_force * maxf(alignment, 0.0), 0.0) / GRAVITY)
     var rel_wheel_load: float = (wheel_load / (car.mass/4.0))
+    
+    
+    var suspension_force_vec: Vector3 = suspension_force * spring_up_direction
+    force_vector += suspension_force_vec
+    
+    previous_spring_length = spring_length
+    was_grounded = true
+
+    # TODO: separate visuals from physics
+    # update mesh position
+    mesh.position.y = -spring_length
+
+    DebugDraw.draw_vector(0.001 * suspension_force_vec, force_global_position)
+    # ------------------------------------------------------------------------ #
     
     # --------- Acceleration ------------------------------------------------- #
     # TODO: With -wheel.global_basis.z, if the car is tilted upwards, the
@@ -101,8 +158,8 @@ func apply_wheel_physics_to_car(
     # ------------------------------------------------------------------------ #
     
     # --------- Breaking ----------------------------------------------------- #
-    if is_breaking and not is_zero_approx(break_strength):
-        var forward_force: Vector3 = -contact_forward * break_strength * rel_wheel_load
+    if is_braking and not is_zero_approx(brake_strength):
+        var forward_force: Vector3 = -contact_forward * brake_strength * rel_wheel_load
         force_vector += forward_force
         DebugDraw.draw_vector(0.001 * forward_force, force_global_position)
     # ------------------------------------------------------------------------ #
@@ -115,8 +172,8 @@ func apply_wheel_physics_to_car(
     #var required_lateral_force = contact_lateral * desired_acceleration * ((car.mass)/4.0)
     wheel_lateral = desired_acceleration * wheel_load
     wheel_lateral_over = false
-    if abs(wheel_lateral) >= 5_000.0 * rel_wheel_load:
-        wheel_lateral = sign(wheel_lateral) * 5_000.0 * rel_wheel_load
+    if abs(wheel_lateral) >= 4_000.0 * rel_wheel_load:
+        wheel_lateral = sign(wheel_lateral) * 4_000.0 * rel_wheel_load
         wheel_lateral_over = true
     var required_lateral_force = contact_lateral * wheel_lateral
     var lateral_force = required_lateral_force
