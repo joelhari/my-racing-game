@@ -12,7 +12,7 @@ var accelerating_wheels: Array[Wheel]
 @export_group("Engine")
 @export var torque_curve: Curve
 @export var max_rpm: float = 7_000.0
-@export var acceleration: float = 20.0
+@export var acceleration: float = 10.0
 
 @export_group("Gear Box")
 @export var auto_gear_box: bool = true
@@ -219,6 +219,9 @@ func _do_aerodynamics() -> void:
     var downforce_force: float = (
         dynamic_preassure * downforce_coefficient * downforce_area)
     apply_central_force(-global_basis.y.normalized() * downforce_force)
+    
+    DebugDraw.draw_vector(0.001 * -linear_velocity.normalized() * drag_force, to_global(center_of_mass))
+    DebugDraw.draw_vector(0.001 * -global_basis.y.normalized() * downforce_force, to_global(center_of_mass))
 
 
 func _do_steering(delta: float, speed_kmh: float) -> void:
