@@ -8,6 +8,16 @@ extends Control
 @onready var value_wheel_angle: Label = $GridContainer2/ValueWheelAngle
 @onready var value_rpm: Label = $GridContainer2/ValueRPM
 
+@onready var value_spring_force_fl: Label = $GridContainer2/ValueSpringForceFL
+@onready var value_spring_force_fr: Label = $GridContainer2/ValueSpringForceFR
+@onready var value_spring_force_rl: Label = $GridContainer2/ValueSpringForceRL
+@onready var value_spring_force_rr: Label = $GridContainer2/ValueSpringForceRR
+
+@onready var value_wheel_forward_fl: Label = $GridContainer2/ValueWheelForwardFL
+@onready var value_wheel_forward_fr: Label = $GridContainer2/ValueWheelForwardFR
+@onready var value_wheel_forward_rl: Label = $GridContainer2/ValueWheelForwardRL
+@onready var value_wheel_forward_rr: Label = $GridContainer2/ValueWheelForwardRR
+
 @onready var value_wheel_lateral_fl: Label = $GridContainer2/ValueWheelLateralFL
 @onready var value_wheel_lateral_fr: Label = $GridContainer2/ValueWheelLateralFR
 @onready var value_wheel_lateral_rl: Label = $GridContainer2/ValueWheelLateralRL
@@ -40,37 +50,38 @@ func _process(_delta: float) -> void:
             Time.get_unix_time_from_system() - current_lap_start_time)
 
 
-func _on_car_current_car_speed(velocity: float) -> void:
-    if not is_node_ready():
+func _on_car_telemetry(telemetry: Dictionary) -> void:
+    value_speed.text = "%0.2f" % telemetry.get("speed_kmh", 0.0)
+    value_gear.text = gear_text_map.get(telemetry.get("gear", -2), 'NaN')
+    value_wheel_angle.text = "%0.2f°" % telemetry.get("wheel_turn_angle")
+    value_rpm.text = "%0.0f" % telemetry.get("engine_rpm")
+    
+    var wheels_telemetry: Array = telemetry.get("wheels", [])
+    if not wheels_telemetry or wheels_telemetry.size() != 4:
         return
-    value_speed.text = "%0.2f" % velocity
+    
+    value_spring_force_fl.text = "%+06.2f" % wheels_telemetry.get(0).get("f_normal")
+    value_spring_force_fr.text = "%+06.2f" % wheels_telemetry.get(1).get("f_normal")
+    value_spring_force_rl.text = "%+06.2f" % wheels_telemetry.get(2).get("f_normal")
+    value_spring_force_rr.text = "%+06.2f" % wheels_telemetry.get(3).get("f_normal")
 
+    value_wheel_forward_fl.text = "%+06.2f" % wheels_telemetry.get(0).get("f_forward")
+    #value_wheel_forward_fl.add_theme_color_override("font_color", Color.RED if o1 else Color.WHITE)
+    value_wheel_forward_fr.text = "%+06.2f" % wheels_telemetry.get(1).get("f_forward")
+    #value_wheel_forward_fr.add_theme_color_override("font_color", Color.RED if o2 else Color.WHITE)
+    value_wheel_forward_rl.text = "%+06.2f" % wheels_telemetry.get(2).get("f_forward")
+    #value_wheel_forward_rl.add_theme_color_override("font_color", Color.RED if o3 else Color.WHITE)
+    value_wheel_forward_rr.text = "%+06.2f" % wheels_telemetry.get(3).get("f_forward")
+    #value_wheel_forward_rr.add_theme_color_override("font_color", Color.RED if o4 else Color.WHITE)
 
-func _on_car_current_car_gear(gear: int) -> void:
-    if not is_node_ready():
-        return
-    value_gear.text = gear_text_map.get(gear, 'NaN')
-
-
-func _on_car_wheel_angle(angle: float) -> void:
-    if not is_node_ready():
-        return
-    value_wheel_angle.text = "%0.2f°" % angle
-
-
-func _on_car_rpm(rpm: float) -> void:
-    if not is_node_ready():
-        return
-    value_rpm.text = "%0.0f" % rpm
-
-
-func _on_car_wheel_lateral(l1: float, l2: float, l3: float, l4: float) -> void:
-    if not is_node_ready():
-        return
-    value_wheel_lateral_fl.text = "%+06.2f" % l1
-    value_wheel_lateral_fr.text = "%+06.2f" % l2
-    value_wheel_lateral_rl.text = "%+06.2f" % l3
-    value_wheel_lateral_rr.text = "%+06.2f" % l4
+    value_wheel_lateral_fl.text = "%+06.2f" % wheels_telemetry.get(0).get("f_lateral")
+    #value_wheel_lateral_fl.add_theme_color_override("font_color", Color.RED if o1 else Color.WHITE)
+    value_wheel_lateral_fr.text = "%+06.2f" % wheels_telemetry.get(1).get("f_lateral")
+    #value_wheel_lateral_fr.add_theme_color_override("font_color", Color.RED if o2 else Color.WHITE)
+    value_wheel_lateral_rl.text = "%+06.2f" % wheels_telemetry.get(2).get("f_lateral")
+    #value_wheel_lateral_rl.add_theme_color_override("font_color", Color.RED if o3 else Color.WHITE)
+    value_wheel_lateral_rr.text = "%+06.2f" % wheels_telemetry.get(3).get("f_lateral")
+    #value_wheel_lateral_rr.add_theme_color_override("font_color", Color.RED if o4 else Color.WHITE)
 
 
 func _on_lap_completed(

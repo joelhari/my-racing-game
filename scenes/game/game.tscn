@@ -1,6 +1,8 @@
 [gd_scene format=3 uid="uid://bjtvbf3odn1oi"]
 
 [ext_resource type="Script" uid="uid://bgfokg2wdah1e" path="res://scenes/game/game.gd" id="1_bdhmt"]
+[ext_resource type="Material" uid="uid://pmawi1j4isue" path="res://assets/textures/prototype_material_01.tres" id="2_lfrn8"]
+[ext_resource type="PackedScene" uid="uid://hej8wp5ju1w5" path="res://objects/cars/car_chatty.tscn" id="4_kelw5"]
 [ext_resource type="PackedScene" uid="uid://c6j6qx753k25a" path="res://objects/cars/car_3.tscn" id="5_4j704"]
 [ext_resource type="Script" uid="uid://bfss2ay3swupq" path="res://scenes/game/camera_controls.gd" id="7_87uf6"]
 
@@ -15,9 +17,6 @@ sky = SubResource("Sky_ciioy")
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_6kggx"]
 size = Vector2(1000, 1000)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cwtv4"]
-albedo_color = Color(0.1550549, 0.37561724, 0.21049893, 1)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_6kggx"]
 size = Vector3(1000, 1, 1000)
@@ -41,7 +40,7 @@ collision_mask = 0
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Floor" unique_id=1251230037]
 mesh = SubResource("PlaneMesh_6kggx")
-surface_material_override/0 = SubResource("StandardMaterial3D_cwtv4")
+surface_material_override/0 = ExtResource("2_lfrn8")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Floor" unique_id=1966603720]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
@@ -67,3 +66,11 @@ look_at_node = NodePath("../Car3/CameraLookAt")
 current = true
 
 [node name="LightmapGI" type="LightmapGI" parent="." unique_id=1810146998]
+
+[node name="CarChatty" parent="." unique_id=569038611 instance=ExtResource("4_kelw5")]
+process_mode = 4
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -1.7821844, 0.21758252, 0)
+visible = false
+
+[node name="CameraLookAt" type="Node3D" parent="CarChatty" unique_id=138707383]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)

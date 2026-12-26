@@ -20,16 +20,8 @@ func pass_args(args: Array) -> void:
 func connect_signals(ui_scene_: Control) -> void:
     assert(ui_scene_ != null)
     ui_scene = ui_scene_
-    if ui_scene.has_method("_on_car_current_car_gear"):
-        car.current_car_gear.connect(ui_scene._on_car_current_car_gear)
-    if ui_scene.has_method("_on_car_current_car_speed"):
-        car.current_car_speed.connect(ui_scene._on_car_current_car_speed)
-    if ui_scene.has_method("_on_car_wheel_angle"):
-        car.current_car_wheel_angle.connect(ui_scene._on_car_wheel_angle)
-    if ui_scene.has_method("_on_car_rpm"):
-        car.current_car_rpm.connect(ui_scene._on_car_rpm)
-    if ui_scene.has_method("_on_car_wheel_lateral"):
-        car.current_car_wheel_lateral.connect(ui_scene._on_car_wheel_lateral)
+    if ui_scene.has_method("_on_car_telemetry"):
+        car.telemetry.connect(ui_scene._on_car_telemetry)
 
 
 func _ready() -> void:
