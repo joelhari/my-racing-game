@@ -50,17 +50,6 @@ shape = SubResource("BoxShape3D_6kggx")
 
 [node name="Car3" parent="." unique_id=1462057534 instance=ExtResource("5_4j704")]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -2, 0.2, 0)
-max_rpm = null
-acceleration = null
-auto_gear_box = null
-final_drive_ratio = null
-braking = null
-min_wheel_turn_angle = null
-max_wheel_turn_angle = null
-wheel_turn_speed = null
-wheel_turn_speed_ref = null
-drag_coefficient = null
-air_density = null
 
 [node name="CameraLookAt" type="Node3D" parent="Car3" unique_id=1862109960]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
@@ -77,3 +66,11 @@ look_at_node = NodePath("../Car3/CameraLookAt")
 current = true
 
 [node name="LightmapGI" type="LightmapGI" parent="." unique_id=1810146998]
+
+[node name="CarChatty" parent="." unique_id=569038611 instance=ExtResource("4_kelw5")]
+process_mode = 4
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -1.7821844, 0.21758252, 0)
+visible = false
+
+[node name="CameraLookAt" type="Node3D" parent="CarChatty" unique_id=138707383]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)

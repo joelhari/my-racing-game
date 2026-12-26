@@ -6,13 +6,14 @@ extends RigidBody3D
 
 @export var wheels: Array[Wheel]
 var steering_wheels: Array[Wheel]
-var accelerating_wheels: Array[Wheel]
+var driven_wheels: Array[Wheel]
 @export var model_scale: float = 1.0
 
 @export_group("Engine")
 @export var torque_curve: Curve
 @export var max_rpm: float = 7_000.0
-@export var acceleration: float = 10.0
+@export var acceleration: float = 8.0
+@export var engine_braking: float = 120.0
 
 @export_group("Gear Box")
 @export var auto_gear_box: bool = true
@@ -20,7 +21,7 @@ var accelerating_wheels: Array[Wheel]
 @export var final_drive_ratio: float = 4.0
 
 @export_group("Drive Train")
-@export var braking: float = 3500.0
+@export var braking: float = 500.0
 
 @export_group("Steering")
 @export var min_wheel_turn_angle: float =  8.0
@@ -39,16 +40,16 @@ var accelerating_wheels: Array[Wheel]
 @export var air_density: float = 1.293
 @export var frontal_area: float = 0.825
 @export var downforce_area: float = 0.4
+@export var rotational_drag_coefficient: float = 1.0
 #@export var friction_coefficient: float = 0.05
 
 @onready var engine_sound: AudioStreamPlayer3D = $EngineSound
 
-signal current_car_speed
-signal current_car_gear
-signal current_car_wheel_angle
-signal current_car_rpm
-signal current_car_wheel_lateral
-signal current_spring_forces
+signal telemetry
+
+var speed_kmh: float = 0.0
+var engine_rpm: float = 0.0
+var abs_engine_rpm: float = 0.0
 
 
 # -1 = reverse, 0 = neutral, 1+ forward
@@ -60,6 +61,8 @@ var steer_input: float
 var brake_input: float
 
 var current_wheel_turn_angle: float = 0.0
+
+var ms_to_kmh_factor: float = 1.0
 
 const CENTER_OF_MASS: Vector3 = Vector3(0.0, 0.16, 0.0)
 
@@ -83,9 +86,9 @@ func _is_wheel_accelerating(wheel: Wheel) -> bool:
 
 func _ready() -> void:
     steering_wheels = wheels.filter(_is_wheel_steering)
-    accelerating_wheels = wheels.filter(_is_wheel_accelerating)
-    current_car_gear.emit(gear)
+    driven_wheels = wheels.filter(_is_wheel_accelerating)
     center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+    ms_to_kmh_factor = 3.6 / model_scale
     print("mass: ", mass)
     print("center of mass: ", center_of_mass)
 
@@ -97,6 +100,9 @@ func _input(event: InputEvent) -> void:
         _shift_down()
     elif event.is_action_pressed("action_1"):
         auto_gear_box = !auto_gear_box
+    elif event.is_action_pressed("action_2"):
+        for wheel in wheels:
+            wheel.tmp_disable_tires = !wheel.tmp_disable_tires
 
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
@@ -106,17 +112,13 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 
 
 func _physics_process(delta: float) -> void:
-    var velocity: float = -global_basis.z.dot(linear_velocity)
-    
-    var speed_kmh: float = velocity * 3.6 / model_scale
-    current_car_speed.emit(speed_kmh)
+    speed_kmh = linear_velocity.length() * ms_to_kmh_factor
     
     _read_inputs()
-    
-    _do_steering(delta, speed_kmh)
+    _do_steering(delta)
     
     var accelerate_strength: float = _do_acceleration()
-    var brake_strength: float = _do_braking(velocity)
+    var brake_strength: float = _do_braking()
     if stay_still:
         accelerate_strength = 0.0
 
@@ -127,25 +129,19 @@ func _physics_process(delta: float) -> void:
     for wheel in wheels:
         wheel.force_raycast_update()
         wheel.apply_wheel_physics_to_car(
-            self, accelerate_strength, brake_strength, delta)
+            self,
+            accelerate_strength / float(maxi(driven_wheels.size(), 1)),
+            brake_strength,
+            delta)
         
         #if wheel.is_colliding():
             #grounded = true
-        
-    current_car_wheel_lateral.emit(
-        wheels.get(0).wheel_lateral, wheels.get(1).wheel_lateral,
-        wheels.get(2).wheel_lateral, wheels.get(3).wheel_lateral,
-        wheels.get(0).wheel_lateral_over, wheels.get(1).wheel_lateral_over,
-        wheels.get(2).wheel_lateral_over, wheels.get(3).wheel_lateral_over)
-    current_spring_forces.emit(
-        wheels.get(0).suspension_force, wheels.get(1).suspension_force,
-        wheels.get(2).suspension_force, wheels.get(3).suspension_force)
-
+    
+    _update_telemetry()
     
     #var m_mass: float = (wheels.get(0).suspension_force + wheels.get(1).suspension_force +
         #wheels.get(2).suspension_force + wheels.get(3).suspension_force) / 9.8
     #print(m_mass)
-    
     
     # Move the center of mass down to make the automatically car flip upright
     #if grounded:
@@ -160,21 +156,31 @@ func _read_inputs() -> void:
 
 
 func _do_acceleration() -> float:
-    var accelerate_strength: float = 0.0
+    # TODO: If engine_rpm is larger than max rpm (e.g., due to shifting down at
+    #       high rpm), the engine should force the rpm to go down much quicker.
+    
+    var drive_strength: float = 0.0
+
+    # A car without driven wheels is still valid (for example while setting
+    # up a scene), so do not divide by an empty wheel list below.
+    if driven_wheels.is_empty() or gear == 0:
+        engine_rpm = 0.0
+        abs_engine_rpm = 0.0
+        engine_sound.pitch_scale = 1.0 + (abs_engine_rpm / max_rpm) * 1.6
+        return 0.0
     
     # Calculate engine RPM based on average accelerating wheels RPM
     var wheel_rpm: float = 0.0
-    for wheel in accelerating_wheels:
+    for wheel in driven_wheels:
         wheel_rpm += wheel.rpm
-    wheel_rpm /= accelerating_wheels.size()
+    wheel_rpm /= driven_wheels.size()
     
     var gear_ratio_idx: int = gear if gear > 0 else 0
     assert(gear_ratio_idx >= 0 and gear_ratio_idx < gear_ratios.size())
-    var engine_rpm = wheel_rpm * gear_ratios.get(gear_ratio_idx) * final_drive_ratio
-    engine_sound.pitch_scale = 1.0 + (abs(engine_rpm) / max_rpm) * 1.6
+    engine_rpm = wheel_rpm * gear_ratios.get(gear_ratio_idx) * final_drive_ratio
+    abs_engine_rpm = absf(engine_rpm)
+    engine_sound.pitch_scale = 1.0 + (abs_engine_rpm / max_rpm) * 1.6
 
-    current_car_rpm.emit(engine_rpm)
-    
     # Handle automatic gear box
     # TODO: refactor to use @export variables
     if auto_gear_box:
@@ -182,28 +188,42 @@ func _do_acceleration() -> float:
             _shift_up()
         elif gear > 1 and engine_rpm <= 3_300:
             _shift_down()
-        
-    
-    if accelerate_input > 0 and gear != 0:
+
+    if gear != 0 and accelerate_input > 0:
         var engine_torque: float = (
-            torque_curve.sample_baked(engine_rpm)
-            if engine_rpm < max_rpm else 
-            0.0
-        )
-        accelerate_strength = sign(gear) * accelerate_input * acceleration * engine_torque
+            torque_curve.sample_baked(abs_engine_rpm)
+            if abs_engine_rpm < max_rpm else 0.0)
+        drive_strength += (
+            sign(gear) * accelerate_input * acceleration * engine_torque)
     
-    return accelerate_strength
+    if gear != 0 and is_zero_approx(accelerate_input):
+        var engine_brake_torque: float = (
+            engine_braking * clampf(abs_engine_rpm / max_rpm, 0.0, 1.0))
+            
+        var average_wheel_angular_velocity: float = 0.0
+        for wheel in driven_wheels:
+            average_wheel_angular_velocity += wheel.angular_velocity
+        
+        drive_strength -= (
+            sign(average_wheel_angular_velocity) * engine_brake_torque)
+    
+    return drive_strength
 
 
-func _do_braking(velocity: float) -> float:
-    stay_still = brake_input > 0.0 and abs(velocity) <= 0.5
+func _do_braking() -> float:
+    # TODO: Implement hand brake
+    var v: float = linear_velocity.length_squared()
+    stay_still = brake_input > 0.0 and abs(v) <= 0.5
     if not stay_still and brake_input > 0.0:
-        return sign(velocity) * brake_input * braking
+        # `braking` is a brake torque, not a signed force.  The wheel applies
+        # it in the direction opposing its current rotation.
+        return brake_input * braking
     return 0.0
 
 
 func _do_aerodynamics() -> void:
     var velocity_squared: float = linear_velocity.length_squared()
+    var angular_velocity_squared: float = angular_velocity.length_squared()
 
     if velocity_squared < 0.0001:
         return
@@ -220,11 +240,17 @@ func _do_aerodynamics() -> void:
         dynamic_preassure * downforce_coefficient * downforce_area)
     apply_central_force(-global_basis.y.normalized() * downforce_force)
     
+    # Apply rotational drag
+    var torque: float = (
+        0.5 * air_density * rotational_drag_coefficient
+        * angular_velocity_squared)
+    apply_torque(-angular_velocity.normalized() * torque)
+    
     DebugDraw.draw_vector(0.001 * -linear_velocity.normalized() * drag_force, to_global(center_of_mass))
     DebugDraw.draw_vector(0.001 * -global_basis.y.normalized() * downforce_force, to_global(center_of_mass))
 
 
-func _do_steering(delta: float, speed_kmh: float) -> void:
+func _do_steering(delta: float) -> void:
     assert(steering_wheels.size() > 0)
     
     var target_turn_angle: float = 0.0
@@ -245,18 +271,34 @@ func _do_steering(delta: float, speed_kmh: float) -> void:
         wheel_turn_speed * delta)
             
     for wheel in steering_wheels:
-        wheel.rotation.y = current_wheel_turn_angle
-
-    current_car_wheel_angle.emit(steering_wheels.get(0).rotation_degrees.y)
+        wheel.basis = (
+            wheel.ray_base_basis
+            * Basis(Vector3.UP, current_wheel_turn_angle))
 
 
 func _shift_up() -> void:
     if gear < gear_ratios.size() - 1:
         gear += 1
-        current_car_gear.emit(gear)
 
 
 func _shift_down() -> void:
     if gear > -1:
         gear -= 1
-        current_car_gear.emit(gear)
+
+
+func _update_telemetry() -> void:
+    var wheels_telemetry = []
+    for wheel in wheels:
+        wheels_telemetry.append({
+            "f_normal": wheel.suspension_force,
+            "f_forward": wheel.tire_forward_force,
+            "f_lateral": wheel.tire_lateral_force,
+        })
+    
+    telemetry.emit({
+        "speed_kmh": speed_kmh,
+        "gear": gear,
+        "engine_rpm": abs_engine_rpm,
+        "wheel_turn_angle": current_wheel_turn_angle,
+        "wheels": wheels_telemetry,
+    })

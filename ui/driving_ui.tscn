@@ -58,7 +58,7 @@ offset_right = 134.5
 offset_bottom = 79.0
 grow_horizontal = 2
 grow_vertical = 2
-columns = 2
+columns = 3
 metadata/_edit_use_anchors_ = true
 
 [node name="LabelWheelAngle" type="Label" parent="GridContainer2" unique_id=1052928358]
@@ -69,6 +69,9 @@ text = "Wheel Angle:"
 layout_mode = 2
 text = "0°"
 
+[node name="Spacer" type="Label" parent="GridContainer2" unique_id=2033191680]
+layout_mode = 2
+
 [node name="LabelRPM" type="Label" parent="GridContainer2" unique_id=615131110]
 layout_mode = 2
 text = "RPM:"
@@ -77,17 +80,12 @@ text = "RPM:"
 layout_mode = 2
 text = "0"
 
-[node name="ValueWheelLateralFL" type="Label" parent="GridContainer2" unique_id=400220703]
+[node name="Spacer2" type="Label" parent="GridContainer2" unique_id=1154219413]
 layout_mode = 2
 
-[node name="ValueWheelLateralFR" type="Label" parent="GridContainer2" unique_id=1253004854]
+[node name="LabelSpringForce" type="Label" parent="GridContainer2" unique_id=806145950]
 layout_mode = 2
-
-[node name="ValueWheelLateralRL" type="Label" parent="GridContainer2" unique_id=681282810]
-layout_mode = 2
-
-[node name="ValueWheelLateralRR" type="Label" parent="GridContainer2" unique_id=2105058772]
-layout_mode = 2
+text = "Normal forces:"
 
 [node name="ValueSpringForceFL" type="Label" parent="GridContainer2" unique_id=1580998169]
 layout_mode = 2
@@ -95,10 +93,51 @@ layout_mode = 2
 [node name="ValueSpringForceFR" type="Label" parent="GridContainer2" unique_id=115265454]
 layout_mode = 2
 
+[node name="Spacer3" type="Label" parent="GridContainer2" unique_id=1876832588]
+layout_mode = 2
+
 [node name="ValueSpringForceRL" type="Label" parent="GridContainer2" unique_id=278234006]
 layout_mode = 2
 
 [node name="ValueSpringForceRR" type="Label" parent="GridContainer2" unique_id=2076101152]
+layout_mode = 2
+
+[node name="LabelWheelForward" type="Label" parent="GridContainer2" unique_id=1306601169]
+layout_mode = 2
+text = "Lateral forces:"
+
+[node name="ValueWheelForwardFL" type="Label" parent="GridContainer2" unique_id=1225878289]
+layout_mode = 2
+
+[node name="ValueWheelForwardFR" type="Label" parent="GridContainer2" unique_id=1525205265]
+layout_mode = 2
+
+[node name="Spacer4" type="Label" parent="GridContainer2" unique_id=324245585]
+layout_mode = 2
+
+[node name="ValueWheelForwardRL" type="Label" parent="GridContainer2" unique_id=1438398332]
+layout_mode = 2
+
+[node name="ValueWheelForwardRR" type="Label" parent="GridContainer2" unique_id=967744685]
+layout_mode = 2
+
+[node name="LabelWheelLateral" type="Label" parent="GridContainer2" unique_id=1368414632]
+layout_mode = 2
+text = "Lateral forces:"
+
+[node name="ValueWheelLateralFL" type="Label" parent="GridContainer2" unique_id=400220703]
+layout_mode = 2
+
+[node name="ValueWheelLateralFR" type="Label" parent="GridContainer2" unique_id=1253004854]
+layout_mode = 2
+
+[node name="Spacer5" type="Label" parent="GridContainer2" unique_id=1532561951]
+layout_mode = 2
+
+[node name="ValueWheelLateralRL" type="Label" parent="GridContainer2" unique_id=681282810]
+layout_mode = 2
+
+[node name="ValueWheelLateralRR" type="Label" parent="GridContainer2" unique_id=2105058772]
 layout_mode = 2
 
 [node name="GridContainer3" type="GridContainer" parent="." unique_id=867881173]

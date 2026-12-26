@@ -11,7 +11,8 @@ extends RayCast3D
 @export_group("Suspension")
 @export var spring_strength: float = 150000.0
 @export var spring_damping: float = 4000.0
-@export var rest_dist: float = 0.42
+@export var suspension_rest_dist: float = 0.42
+@export var suspension_travel: float = 0.2
 @export var over_extend: float = 0.2
 
 @export_group("Tire")
@@ -19,7 +20,7 @@ extends RayCast3D
 # Prevents division by zero and excessive slip at low speeds.
 @export var min_slip_speed: float = 2.0
 @export_range(1, 32) var tire_substeps: int = 12
-@export var rolling_resistance: float = 0.015
+@export var rolling_resistance: float = 0.02
 # TODO: Use value from material
 @export var surface_grip: float = 1.0
 
@@ -27,21 +28,23 @@ extends RayCast3D
 @export_group("Pacejka Longitudinal")
 @export var longitudinal_b: float = 10.0
 @export var longitudinal_c: float = 1.9
-@export var longitudinal_d: float = 1.2
+@export var longitudinal_d: float = 2.0
 @export var longitudinal_e: float = 0.97
 
 @export_group("Pacejka Lateral")
 @export var lateral_b: float = 7.0
 @export var lateral_c: float = 1.3
-@export var lateral_d: float = 1.2
+@export var lateral_d: float = 2.0
 @export var lateral_e: float = -1.0
 
 @onready var mesh: Node3D = get_child(0)
 
+@export var tmp_debug: bool = false
+
 var rpm: float = 0.0
-var wheel_lateral: float = 0.0
-var wheel_lateral_over: bool = false
 var suspension_force: float = 0.0
+var tire_forward_force: float = 0.0
+var tire_lateral_force: float = 0.0
 
 var angular_velocity: float = 0.0
 var rotation_angle: float = 0.0
@@ -50,12 +53,29 @@ var spring_length: float = 0.0
 var previous_spring_length: float = 0.0
 var was_grounded: bool = false
 
-# TODO: use acctual gravity instead of a constant value
-const GRAVITY: float = 9.8
+var mesh_offset: Vector3 = Vector3.ZERO
+var mesh_base_basis: Basis = Basis.IDENTITY
+var ray_base_basis: Basis = Basis.IDENTITY
+
+const RAD_S_TO_RPM: float = 60.0 / TAU
+
+var tmp_disable_tires: bool = false
 
 
 func _ready() -> void:
-    target_position.y = -(rest_dist + wheel_radius + over_extend)
+    enabled = false
+    target_position = Vector3.DOWN * (
+        suspension_rest_dist
+        + suspension_travel
+        + wheel_radius
+        + over_extend)
+    
+    mesh_offset = Vector3(
+        mesh.position.x,
+        0.0,
+        mesh.position.z)
+    mesh_base_basis = Basis(mesh.basis)
+    ray_base_basis = Basis(basis)
 
 
 func apply_wheel_physics_to_car(
@@ -64,24 +84,18 @@ func apply_wheel_physics_to_car(
     brake_strength: float,
     delta: float
 ) -> void:
+    # TODO: Implement wheel not on the ground
     if not is_colliding():
         was_grounded = false
         return
 
-    # update the raycast target position
-    target_position.y = -(rest_dist + wheel_radius + over_extend)
-
-    # TODO: Instead of collision point, could use wheel.mesh.global_position
-    # TODO: Decide wheater to apply the acceleration force at the center of
-    #       the wheel or on the road contact point.
-    #var contact: Vector3 = mesh.global_position
-    var contact: Vector3 = get_collision_point()
+    var contact_point: Vector3 = get_collision_point()
     var contact_normal: Vector3 = get_collision_normal()
     assert(contact_normal.is_normalized())
+    var first_contact: bool = not was_grounded
     
     var force_vector: Vector3 = Vector3.ZERO
-    var force_position: Vector3 = contact - car.global_position
-    var force_global_position: Vector3 = car.global_position + force_position
+    var force_position: Vector3 = contact_point - car.global_position
     
     # --------- Suspension --------------------------------------------------- #
     var spring_up_direction: Vector3 = global_basis.y
@@ -91,19 +105,17 @@ func apply_wheel_physics_to_car(
     #       more efficient than using the `distance_to` method, since the
     #       `distance_to` method includes calculating a square root.
     #       However, the dot product only works if `spring_up_direction` is
-    #       normalized and parallel to `(global_position - contact)`.
-    #var ray_distance: float = global_position.distance_to(contact)
-    var ray_distance: float = (global_position - contact).dot(spring_up_direction)
-    spring_length = ray_distance - wheel_radius
+    #       normalized and parallel to `(global_position - contact_point)`.
+    #var ray_distance: float = global_position.distance_to(contact_point)
+    var ray_distance: float = spring_up_direction.dot(
+        global_position - contact_point)
+    # NOTE: The spring lenght is limited by the rest distance +-travel, or 0
+    spring_length = clampf(
+        ray_distance - wheel_radius,
+        maxf(0.0, suspension_rest_dist - suspension_travel),
+        suspension_rest_dist + suspension_travel)
     
-    # TODO: limit spring length
-    #var spring_length = clampf(
-    #    ray_distance - wheel_radius,
-    #    wheel_radius, 
-    #    suspension_rest_length - suspension_travel
-    #    )
-    
-    var offset: float = rest_dist - spring_length
+    var offset: float = suspension_rest_dist - spring_length
     var spring_force: float = spring_strength * offset
     
     var spring_velocity: float = 0.0
@@ -114,18 +126,18 @@ func apply_wheel_physics_to_car(
 
     # TODO: When back wheels are larger, e.g. the car is slightly tilted,
     #       applying the force in the spring up direction causes the car to move.
-    suspension_force = (spring_force - spring_damping_force)
+    var alignment: float = spring_up_direction.dot(contact_normal)
+    
     # TODO: Clamp suspension_force between 0 and a max suspension force value to
     #       avoid pulling the car towards the ground and from excesively large
     #       forces destabilizing the physics. The lower limit makes updating the
     #       raycast target position (implemented above) obsolete.
+    suspension_force = (spring_force * alignment - spring_damping_force)
     #suspension_force = clampf(
     #    spring_force - spring_damping_force,
     #    0, MAX_SPRING_FORCE)
-    
-    # Reject contacts that cannot reasonably support the wheel.
-    var alignment: float = spring_up_direction.dot(contact_normal)
 
+    # Reject contacts that cannot reasonably support the wheel.
     # TODO: play around with this value
     if alignment < 0.1:
         suspension_force = 0.0
@@ -133,19 +145,15 @@ func apply_wheel_physics_to_car(
     # wheel_load is the component of the mass acting on this wheel  that is
     # parallel to the contact normal vector (F=m*a => m=a/F).
     # TODO: check this
-    var wheel_load: float = max(suspension_force * maxf(alignment, 0.0), 0.0)
-    #var wheel_load: float = (
-    #    max(suspension_force * maxf(alignment, 0.0), 0.0) / GRAVITY)
-    var rel_wheel_load: float = (wheel_load / (car.mass/4.0))
+    var wheel_load: float = maxf(suspension_force * maxf(alignment, 0.0), 0.0)    
     
-    
-    var suspension_force_vec: Vector3 = suspension_force * spring_up_direction
+    var suspension_force_vec: Vector3 = suspension_force * contact_normal
     force_vector += suspension_force_vec
+
+    DebugDraw.draw_vector(0.001 * suspension_force_vec, contact_point)
     
     previous_spring_length = spring_length
     was_grounded = true
-
-    DebugDraw.draw_vector(0.001 * suspension_force_vec, force_global_position)
     # ------------------------------------------------------------------------ #
     
     # contact_forward is the direction the wheel is pointing projected onto the
@@ -164,11 +172,18 @@ func apply_wheel_physics_to_car(
     # WARNING: wheel_velocity is the wheels velocity in world space. If the car
     #          was on a moving platform, the velocity relative to the collision
     #          object would need to be calculated here. 
-    var wheel_velocity: Vector3 = car.get_point_velocity(contact)
+    var wheel_velocity: Vector3 = car.get_point_velocity(contact_point)
     # The wheel forward and wheel lateral velocities are the components of the
     # wheels velocity in the contact_forward and contact_lateral directions.
     var wheel_forward_velocity: float = wheel_velocity.dot(contact_forward)
     var wheel_lateral_velocity: float = wheel_velocity.dot(contact_lateral)
+
+    # A wheel that has just made contact has no trustworthy rotational state
+    # yet.  Starting it at zero while the car is already moving creates a
+    # large artificial braking slip.  From the next frame onward the tire
+    # force is responsible for keeping a free-rolling wheel synchronized.
+    if first_contact:
+        angular_velocity = wheel_forward_velocity / maxf(wheel_radius, 0.001)
     
     # The slip angle is the angle between the wheel's rolling axis and the
     # wheels actual moving axis in the contact plane.
@@ -186,8 +201,7 @@ func apply_wheel_physics_to_car(
     #     technique we use `maxf(..., min_slip_speed)`
     var slip_angle: float = atan2(
         wheel_lateral_velocity,
-        maxf(absf(wheel_forward_velocity), min_slip_speed)
-    )
+        maxf(absf(wheel_forward_velocity), min_slip_speed))
     
     var f_lateral_pure: float = -_pacejka(
         slip_angle,
@@ -197,7 +211,6 @@ func apply_wheel_physics_to_car(
         lateral_e
     ) * wheel_load * surface_grip
     
-    
     var max_f_forward: float = longitudinal_d * wheel_load * surface_grip
     var max_f_lateral: float = lateral_d * wheel_load * surface_grip
 
@@ -206,21 +219,29 @@ func apply_wheel_physics_to_car(
 
     var steps: int = maxi(tire_substeps, 1)
     var sub_delta: float = delta / float(steps)
+
+    # Drive and brake torque are per-wheel inputs.  The car passes the
+    # common requested torque to every wheel, so route it here according
+    # to this wheel's actual configuration.
+    var wheel_drive_torque: float = (
+        accelerate_strength if is_accelerating else 0.0)
+    var wheel_brake_torque: float = (
+        brake_strength if is_braking else 0.0)
     
     # The wheels rotation dynamics are calculated in sub steps. This is to avoid
     # a oszilating 
     for i in range(steps):
         var wheel_surface_speed: float = angular_velocity * wheel_radius
 
-        # Longitudinal slip ratio.
+        # Longitudinal slip ratio. Describes the ratio between the wheel's
+        # surface speed and the speed at which the wheel is moving along the
+        # ground.
         var slip_ratio: float = (
             (wheel_surface_speed - wheel_forward_velocity)
-            / maxf(absf(wheel_forward_velocity), min_slip_speed)
-        )
-
+            / maxf(absf(wheel_forward_velocity), min_slip_speed))
         slip_ratio = clampf(slip_ratio, -10.0, 10.0)
 
-        var f_forward: float = _pacejka(
+        var f_forward_from_slip: float = _pacejka(
             slip_ratio,
             longitudinal_b,
             longitudinal_c,
@@ -228,23 +249,29 @@ func apply_wheel_physics_to_car(
             longitudinal_e
         ) * wheel_load * surface_grip
         
-        var f_lateral: float = f_lateral_pure
-        
         # Rolling resistance, smoothed near zero speed.
-        f_forward -= (
+        var f_rolling_resistance: float = (
             rolling_resistance
             * wheel_load
-            * clampf(wheel_forward_velocity / 0.5, -1.0, 1.0)
-        )
+            * clampf(wheel_forward_velocity / 0.5, -1.0, 1.0))
         
+        var f_forward: float = f_forward_from_slip - f_rolling_resistance
+        var f_lateral: float = f_lateral_pure
         
         # Combined slip: friction ellipse.
         if (max_f_forward > 0.001) and (max_f_lateral > 0.001):
+            # This part limits the combined tire friction force. It holds that
+            # `f_forward <= max_f_forward` and `f_lateral <= max_f_lateral`.
+            # utilization can be interpreted as the length of the vector formed
+            # by (f_forward / max_f_forward, f_lateral / max_f_lateral) and if
+            # it's larger than 1, the combined tire friction force exeed the
+            # physical maximum friction force that can be produced by the tire.
             var utilization: float = sqrt(
                 pow(f_forward / max_f_forward, 2.0)
-                + pow(f_lateral / max_f_lateral, 2.0)
-            )
+                + pow(f_lateral / max_f_lateral, 2.0))
 
+            # Scale the friction forces to make the combined tire friction force
+            # not exeed it's physical maximum.
             if utilization > 1.0:
                 f_forward /= utilization
                 f_lateral /= utilization
@@ -253,73 +280,31 @@ func apply_wheel_physics_to_car(
             f_lateral = 0.0
 
         _integrate_rotation(
-            accelerate_strength,
-            brake_strength,
-            f_forward,
-            sub_delta
-        )
-
+            wheel_drive_torque,
+            wheel_brake_torque,
+            f_forward_from_slip,
+            sub_delta)
+        
         f_forward_sum += f_forward
         f_lateral_sum += f_lateral
     
     # Average the substep forces before applying them.
-    var forward_force: float = f_forward_sum / float(steps)
-    var lateral_force: float = f_lateral_sum / float(steps)
+    tire_forward_force = f_forward_sum / float(steps)
+    tire_lateral_force = f_lateral_sum / float(steps)
 
     var tire_force: Vector3 = (
-        contact_forward * forward_force
-        + contact_lateral * lateral_force
-    )
+        contact_forward * tire_forward_force
+        + contact_lateral * tire_lateral_force)
 
-    force_vector += tire_force
+    if not tmp_disable_tires:
+        force_vector += tire_force
     
-    DebugDraw.draw_vector(0.001 * contact_forward * forward_force, force_global_position)
-    DebugDraw.draw_vector(0.001 * contact_lateral * lateral_force, force_global_position)
-    
-    ## --------- Acceleration ------------------------------------------------- #
-    ## TODO: With -wheel.global_basis.z, if the car is tilted upwards, the
-    ##       acceleratio force is tilted upwards too. Probably should go
-    ##       along the road surface?
-    ## TODO: improve wheels rotation (e.g., rotation when in the air)
-    #rpm = 60.0 * wheel_forward_velocity / (2.0 * wheel_radius * PI)
-    #mesh.rotate_x(-wheel_forward_velocity * delta / wheel_radius)
-#
-    #if is_accelerating and not is_zero_approx(accelerate_strength):
-    #    var forward_force: Vector3 = contact_forward * accelerate_strength * rel_wheel_load
-    #    force_vector += forward_force
-    #    DebugDraw.draw_vector(0.001 * forward_force, force_global_position)
-    ## ------------------------------------------------------------------------ #
-    #
-    ## --------- Breaking ----------------------------------------------------- #
-    #if is_braking and not is_zero_approx(brake_strength):
-    #    var forward_force: Vector3 = -contact_forward * brake_strength * rel_wheel_load
-    #    force_vector += forward_force
-    #    DebugDraw.draw_vector(0.001 * forward_force, force_global_position)
-    ## ------------------------------------------------------------------------ #
-    #
-    ## --------- Lateral forces ----------------------------------------------- #
-    #var desired_velocity_change = -wheel_lateral_velocity * slip_factor
-    #var desired_acceleration = desired_velocity_change / delta
-    #
-    ##wheel_lateral = desired_acceleration * ((car.mass)/4.0)
-    ##var required_lateral_force = contact_lateral * desired_acceleration * ((car.mass)/4.0)
-    #wheel_lateral = desired_acceleration * wheel_load
-    #wheel_lateral_over = false
-    #if abs(wheel_lateral) >= 4_000.0 * rel_wheel_load:
-    #    wheel_lateral = sign(wheel_lateral) * 4_000.0 * rel_wheel_load
-    #    wheel_lateral_over = true
-    #var required_lateral_force = contact_lateral * wheel_lateral
-    #var lateral_force = required_lateral_force
-    #
-    #force_vector += lateral_force
-    #DebugDraw.draw_vector(0.001 * lateral_force, force_global_position)
-    ## ------------------------------------------------------------------------ #
+    DebugDraw.draw_vector(0.001 * contact_forward * tire_forward_force, contact_point)
+    DebugDraw.draw_vector(0.001 * contact_lateral * tire_lateral_force, contact_point)
 
-    # TODO: Decide wheater to apply the suspension force at the center of
-    #       the wheel or on the road contact point.
-    #contact = mesh.global_position
-    #var force_position: Vector3 = contact - car.global_position
     car.apply_force(force_vector, force_position)
+    DebugDraw.draw_vector(0.001 * force_vector, contact_point, Color.AQUAMARINE)
+    
     _update_mesh(delta)
 
 
@@ -328,8 +313,8 @@ func _update_mesh(delta: float) -> void:
 
     rotation_angle = fposmod(rotation_angle - angular_velocity * delta, TAU)
 
-    mesh.position.y = -spring_length
-    mesh.rotation.x = -rotation_angle
+    mesh.position = mesh_offset + Vector3.DOWN * spring_length
+    mesh.basis = Basis(Vector3.RIGHT, rotation_angle) * mesh_base_basis
 
 
 func _integrate_rotation(
@@ -350,6 +335,8 @@ func _integrate_rotation(
         angular_velocity,
         0.0,
         brake_deceleration * delta)
+    
+    rpm = angular_velocity * RAD_S_TO_RPM
 
 
 ## Implements the Pacejka Magic Formula:

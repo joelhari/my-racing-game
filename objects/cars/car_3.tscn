@@ -48,9 +48,10 @@ collision_mask = 8
 script = ExtResource("3_or3tb")
 wheel_radius = 0.19
 is_steering = true
-spring_strength = 200000.0
-rest_dist = 0.23
+spring_strength = 20000.0
+spring_damping = 1000.0
 over_extend = 0.1
+tmp_debug = true
 
 [node name="Wheel" type="MeshInstance3D" parent="WheelFL" unique_id=627526300]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, -0.23, 0)
@@ -63,8 +64,8 @@ collision_mask = 8
 script = ExtResource("3_or3tb")
 wheel_radius = 0.19
 is_steering = true
-spring_strength = 200000.0
-rest_dist = 0.23
+spring_strength = 20000.0
+spring_damping = 1000.0
 over_extend = 0.1
 
 [node name="Wheel" type="MeshInstance3D" parent="WheelFR" unique_id=1818952051]
@@ -78,8 +79,8 @@ collision_mask = 8
 script = ExtResource("3_or3tb")
 wheel_radius = 0.19
 is_accelerating = true
-spring_strength = 200000.0
-rest_dist = 0.23
+spring_strength = 20000.0
+spring_damping = 1000.0
 over_extend = 0.1
 
 [node name="Wheel" type="MeshInstance3D" parent="WheelRL" unique_id=2121663780]
@@ -93,8 +94,8 @@ collision_mask = 8
 script = ExtResource("3_or3tb")
 wheel_radius = 0.19
 is_accelerating = true
-spring_strength = 200000.0
-rest_dist = 0.23
+spring_strength = 20000.0
+spring_damping = 1000.0
 over_extend = 0.1
 
 [node name="Wheel" type="MeshInstance3D" parent="WheelRR" unique_id=1356211743]
