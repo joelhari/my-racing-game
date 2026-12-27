@@ -2,8 +2,10 @@ extends Node
 
 @onready var draw_debug: MeshInstance3D = $MeshInstance3D
 
+const DRAW_DEBUG: bool = true
 
-func _physics_process(delta: float) -> void:
+
+func _physics_process(_delta: float) -> void:
     if draw_debug.mesh is not ImmediateMesh:
         return
     var mesh: ImmediateMesh = draw_debug.mesh
@@ -11,6 +13,9 @@ func _physics_process(delta: float) -> void:
 
 
 func draw_line(start: Vector3, end: Vector3, color: Color = Color.RED) -> void:
+    if not DRAW_DEBUG:
+        return
+    
     if start.is_equal_approx(end):
         return
 
@@ -26,6 +31,9 @@ func draw_line(start: Vector3, end: Vector3, color: Color = Color.RED) -> void:
 
 
 func draw_vector(vector: Vector3, position: Vector3, color: Color = Color.RED) -> void:
+    if not DRAW_DEBUG:
+        return
+
     if position.is_zero_approx():
         return
 

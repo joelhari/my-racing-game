@@ -2,21 +2,21 @@ class_name Wheel
 extends RayCast3D
 
 
-@export var wheel_radius: float = 0.275
+@export var wheel_radius: float = 0.19
 @export var wheel_inertia: float = 1.5
 @export var is_steering: bool = false
 @export var is_accelerating: bool = false
 @export var is_braking: bool = true
+@export var brake_torque_multiplier: float = 1.0
 
 @export_group("Suspension")
-@export var spring_strength: float = 150000.0
-@export var spring_damping: float = 4000.0
-@export var suspension_rest_dist: float = 0.42
+@export var spring_strength: float = 40000.0
+@export var spring_damping: float = 8000.0
+@export var suspension_rest_dist: float = 0.3
 @export var suspension_travel: float = 0.2
 @export var over_extend: float = 0.2
 
 @export_group("Tire")
-@export var slip_factor: float = 0.3
 # Prevents division by zero and excessive slip at low speeds.
 @export var min_slip_speed: float = 2.0
 @export_range(1, 32) var tire_substeps: int = 12
@@ -38,8 +38,6 @@ extends RayCast3D
 @export var lateral_e: float = -1.0
 
 @onready var mesh: Node3D = get_child(0)
-
-@export var tmp_debug: bool = false
 
 var rpm: float = 0.0
 var suspension_force: float = 0.0
@@ -226,7 +224,7 @@ func apply_wheel_physics_to_car(
     var wheel_drive_torque: float = (
         accelerate_strength if is_accelerating else 0.0)
     var wheel_brake_torque: float = (
-        brake_strength if is_braking else 0.0)
+        brake_strength * brake_torque_multiplier if is_braking else 0.0)
     
     # The wheels rotation dynamics are calculated in sub steps. This is to avoid
     # a oszilating 
@@ -240,6 +238,12 @@ func apply_wheel_physics_to_car(
             (wheel_surface_speed - wheel_forward_velocity)
             / maxf(absf(wheel_forward_velocity), min_slip_speed))
         slip_ratio = clampf(slip_ratio, -10.0, 10.0)
+        
+        var effective_brake_torque: float = wheel_brake_torque
+        if slip_ratio < -0.18:
+            effective_brake_torque = 0.0
+        elif slip_ratio < -0.12:
+            effective_brake_torque *= 0.5
 
         var f_forward_from_slip: float = _pacejka(
             slip_ratio,
@@ -281,7 +285,7 @@ func apply_wheel_physics_to_car(
 
         _integrate_rotation(
             wheel_drive_torque,
-            wheel_brake_torque,
+            effective_brake_torque,
             f_forward_from_slip,
             sub_delta)
         
